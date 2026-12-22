@@ -473,7 +473,7 @@ export default function Timebox() {
           onChange={(e) => { const v = parseInt(e.target.value, 10); if (v > 0) setBox(Math.min(480, v)); }} />
       </div>
       <button className="startbtn" disabled={!focusTarget && !timer} onClick={startOrPause}>
-        {running ? <>Pause</> : <><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" /></svg>{paused ? "Resume focus" : "Start focus"}</>}
+        {running ? <>Pause</> : <>{paused ? "Resume focus" : "Start focus"}<span className="knob"><svg viewBox="0 0 24 24"><path d="M8 5.5l10 6.5-10 6.5z" /></svg></span></>}
       </button>
       {timer && (
         <div className="focus-sub">
@@ -547,11 +547,12 @@ export default function Timebox() {
       <>
         <header className="head">
           <div className="greet">
-            <h1>{greeting()}, {NAME} 👋</h1>
-            <p>{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })} · Your productivity space</p>
+            <span className="eyebrow">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}</span>
+            <h1>{greeting()}, {NAME}</h1>
+            <p>Your productivity space</p>
           </div>
           <button className="primary newbtn" onClick={() => captureRef.current?.focus()}>
-            <Icon name="plus" />New task
+            New task<span className="knob"><Icon name="plus" /></span>
           </button>
         </header>
 
