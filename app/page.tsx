@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Item, Project, Session } from "@/lib/records";
 
 type Data = { projects: Project[]; items: Item[]; sessions: Session[] };
@@ -10,15 +10,14 @@ type Cat = "important" | "todo" | "meetings" | "routines";
 type AuthState = "loading" | "setup" | "login" | "in";
 type Filter = "all" | "todo" | "doing" | "done";
 
+const NAME = "Prabin";
 const TIMER_KEY = "timebox.timer";
 const BOX_KEY = "timebox.box";
 const VIEW_KEY = "timebox.view";
-const CAT_KEY = "timebox.cat";
 const SEL_KEY = "timebox.sel";
 const PRESETS = [15, 25, 45, 60];
-const SYM: Record<string, string> = { todo: "○", doing: "◐", done: "✓" };
-const NEXT: Record<string, Item["status"]> = { todo: "doing", doing: "done", done: "todo" };
-const CAT_TITLE: Record<Cat, string> = { important: "⭐ Important", todo: "✅ To do", meetings: "📅 Meetings", routines: "🔁 Routines" };
+const DOT_COLORS = ["#a6d9b0", "#f2c26b", "#6d9ff0", "#b49cf0", "#e8846e"];
+const CAT_TITLE: Record<Cat, string> = { important: "Important", todo: "To do", meetings: "Meetings", routines: "Routines" };
 const EMPTY: Data = { projects: [], items: [], sessions: [] };
 
 const uid = () => crypto.randomUUID();
@@ -31,6 +30,7 @@ const sumSec = (list: Session[]) => list.reduce((a, s) => a + s.seconds, 0);
 const isOpen = (i: Item) => (i.repeat ? i.lastDone !== todayStr() : i.status !== "done");
 const isDone = (i: Item) => (i.repeat ? i.lastDone === todayStr() : i.status === "done");
 const byOrder = (a: Item, b: Item) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.created - b.created;
+const colorFor = (id: string) => DOT_COLORS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % DOT_COLORS.length];
 
 function fmtDur(sec: number) {
   sec = Math.round(sec);
@@ -53,7 +53,11 @@ function beep() {
     g.gain.setValueAtTime(0.2, ac.currentTime);
     g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 1);
     o.start(); o.stop(ac.currentTime + 1);
-  } catch { /* no audio available */ }
+  } catch { /* no audio */ }
+}
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
 async function api<T = Record<string, unknown>>(method: string, path: string, body?: unknown) {
@@ -64,6 +68,32 @@ async function api<T = Record<string, unknown>>(method: string, path: string, bo
   });
   const json = (await r.json().catch(() => ({}))) as T & { error?: string };
   return { ok: r.ok, status: r.status, json };
+}
+
+// Line icons (stroke-based, 24px grid)
+const ICONS: Record<string, string> = {
+  home: "M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+  folder: "M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  chart: "M4 20V11M10 20V4M16 20v-6M22 20H2",
+  star: "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z",
+  check: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM8 12l3 3 5-6",
+  cal: "M4 5h16v15H4zM4 10h16M8 3v4M16 3v4",
+  timer: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2M10 2h4",
+  gear: "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
+  help: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01",
+  search: "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM20 20l-4-4",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+  plus: "M12 5v14M5 12h14",
+  chev: "M9 6l6 6-6 6",
+  bolt: "M13 2L4 14h7l-1 8 9-12h-7z",
+  bars: "M5 20V12M12 20V5M19 20v-9",
+};
+function Icon({ name, className }: { name: string; className?: string }) {
+  return (
+    <svg className={`i ${className ?? ""}`} viewBox="0 0 24 24" aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
+  );
 }
 
 export default function Timebox() {
@@ -81,9 +111,11 @@ export default function Timebox() {
   const [toast, setToastText] = useState("");
   const [armed, setArmed] = useState<string | null>(null);
   const [syncMsg, setSyncMsg] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const timerRef = useRef<Timer | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const captureRef = useRef<HTMLInputElement | null>(null);
   const dataRef = useRef(data);
   dataRef.current = data;
 
@@ -104,13 +136,10 @@ export default function Timebox() {
     }
   };
 
-  // Startup: check sign-in state and restore local preferences and any running timer.
   useEffect(() => {
     setBoxState(Number(localStorage.getItem(BOX_KEY)) || 25);
     const v = localStorage.getItem(VIEW_KEY) as View | null;
     if (v) setView(v);
-    const c = localStorage.getItem(CAT_KEY) as Cat | null;
-    if (c) setCat(c);
     const sel = JSON.parse(localStorage.getItem(SEL_KEY) || "{}") as { p?: string; i?: string };
     if (sel.p) setSelP(sel.p);
     if (sel.i) setSelI(sel.i);
@@ -123,7 +152,6 @@ export default function Timebox() {
       else if (!json.signedIn) setAuth("login");
       else { setAuth("in"); refresh(); }
     });
-    // Keep the clock and the timer's end check ticking.
     const id = setInterval(() => {
       const t = timerRef.current;
       if (t && t.endAt && t.endAt - Date.now() <= 0) { finishTimer(true); return; }
@@ -133,7 +161,6 @@ export default function Timebox() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep a selected project valid, defaulting to the first one.
   useEffect(() => {
     if (auth !== "in") return;
     if (!data.projects.find((p) => p.id === selP)) setSelP(data.projects[0]?.id ?? null);
@@ -143,8 +170,7 @@ export default function Timebox() {
     localStorage.setItem(SEL_KEY, JSON.stringify({ p: selP, i: selI }));
   }, [selP, selI]);
 
-  const changeView = (v: View) => { setView(v); localStorage.setItem(VIEW_KEY, v); };
-  const changeCat = (c: Cat | null) => { setCat(c); if (c) localStorage.setItem(CAT_KEY, c); else localStorage.removeItem(CAT_KEY); };
+  const changeView = (v: View) => { setView(v); localStorage.setItem(VIEW_KEY, v); setSettingsOpen(false); };
   const setBox = (min: number) => {
     if (timerRef.current) return;
     setBoxState(min);
@@ -168,22 +194,9 @@ export default function Timebox() {
       api("POST", "/api/sessions", s).then((r) => { if (!r.ok) { flash("Could not save the session"); refresh(); } });
     }
     setTimer(null);
-    setNote(completed ? `Timebox complete · ${fmtDur(sec)} logged` : "");
+    setNote(completed ? `Focus complete · ${fmtDur(sec)} logged` : "");
     if (completed) beep();
     else flash(sec >= 5 ? `Logged ${fmtDur(sec)}` : "Too short to log");
-  };
-
-  const startOrPause = () => {
-    const it = dataRef.current.items.find((i) => i.id === selI);
-    if (!it) { flash("Pick a task first"); return; }
-    setNote("");
-    const t = timerRef.current;
-    if (t && t.endAt) { setTimer({ ...t, leftMs: timerLeft(t), endAt: null }); return; }
-    let base: Timer | null = t;
-    if (t && t.itemId !== it.id) { finishTimer(false); base = null; }
-    const cur: Timer = base ?? { projectId: it.projectId, itemId: it.id, boxMs: box * 60000, startedAt: Date.now(), leftMs: box * 60000, endAt: null };
-    setTimer({ ...cur, endAt: Date.now() + cur.leftMs });
-    if (it.status === "todo") patchItem(it.id, { status: "doing" });
   };
 
   const patchItem = (id: string, patch: Partial<Item>) => {
@@ -191,17 +204,34 @@ export default function Timebox() {
     api("PATCH", `/api/items/${id}`, patch).then((r) => { if (!r.ok) { flash("Could not save"); refresh(); } });
   };
 
+  const startOrPause = () => {
+    const d = dataRef.current;
+    // Use the selected task, or the first open task in the selected project
+    let it = d.items.find((i) => i.id === selI);
+    if (!it && selP) it = d.items.filter((i) => i.projectId === selP && isOpen(i)).sort(byOrder)[0];
+    const t = timerRef.current;
+    if (!it && !t) { flash("Add a task to this project first"); return; }
+    setNote("");
+    if (t && t.endAt) { setTimer({ ...t, leftMs: timerLeft(t), endAt: null }); return; }
+    if (it && it.id !== selI) setSelI(it.id);
+    let base: Timer | null = t;
+    if (t && it && t.itemId !== it.id) { finishTimer(false); base = null; }
+    const target = it ?? d.items.find((i) => i.id === t?.itemId);
+    if (!target) return;
+    const cur: Timer = base ?? { projectId: target.projectId, itemId: target.id, boxMs: box * 60000, startedAt: Date.now(), leftMs: box * 60000, endAt: null };
+    setTimer({ ...cur, endAt: Date.now() + cur.leftMs });
+    if (target.status === "todo") patchItem(target.id, { status: "doing" });
+  };
+
   const cycleStatus = (it: Item) => {
     if (it.repeat) {
-      // Routines toggle done-for-today instead of moving through statuses
       const lastDone = it.lastDone === todayStr() ? "" : todayStr();
       if (lastDone && timerRef.current?.itemId === it.id) finishTimer(false);
       patchItem(it.id, { lastDone });
       return;
     }
-    const next = NEXT[it.status];
-    if (next === "done" && timerRef.current?.itemId === it.id) finishTimer(false);
-    patchItem(it.id, { status: next });
+    if (it.status !== "done" && timerRef.current?.itemId === it.id) finishTimer(false);
+    patchItem(it.id, { status: it.status === "done" ? "todo" : "done" });
   };
 
   const addItem = async (projectId: string, title: string, type: "task" | "meeting", extra: Partial<Item> = {}) => {
@@ -217,15 +247,16 @@ export default function Timebox() {
     if (!r.ok) { flash("Could not save the item"); refresh(); }
   };
 
+  // Quick capture from Home: goes to Inbox, planned for today
   const capture = async (title: string) => {
     const clean = title.trim();
     if (!clean) return;
     let inbox = dataRef.current.projects.find((p) => p.name === "Inbox");
     if (!inbox) {
-      const id = uid();
-      inbox = { id, name: "Inbox", created: Date.now() };
-      setData((d) => ({ ...d, projects: [...d.projects, inbox!] }));
-      await api("POST", "/api/projects", { id, name: "Inbox" });
+      const created: Project = { id: uid(), name: "Inbox", created: Date.now() };
+      inbox = created;
+      setData((d) => ({ ...d, projects: [...d.projects, created] }));
+      await api("POST", "/api/projects", { id: created.id, name: "Inbox" });
     }
     await addItem(inbox.id, clean, "task", { plannedFor: todayStr() });
   };
@@ -291,38 +322,33 @@ export default function Timebox() {
     await api("POST", "/api/auth/logout");
     setTimer(null);
     setData(EMPTY);
+    setSettingsOpen(false);
     setAuth("login");
   };
 
   // ---------- derived data ----------
   const t = todayStr();
   const projectName = (id: string) => data.projects.find((p) => p.id === id)?.name ?? "—";
+  const projectColor = (id: string) => colorFor(id);
   const selectedItem = data.items.find((i) => i.id === selI) ?? null;
   const open = data.items.filter(isOpen);
   const todayList = open
     .filter((i) => i.plannedFor === t || (!!i.due && i.due <= t) || i.status === "doing" || !!i.repeat)
     .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.created - b.created);
 
-  const catList = (): Item[] => {
-    if (!cat) return [];
+  const catList = (c: Cat): Item[] => {
     const test: Record<Cat, (i: Item) => boolean> = {
       important: (i) => i.important,
       todo: (i) => i.type !== "meeting" && !i.repeat,
       meetings: (i) => i.type === "meeting",
       routines: (i) => !!i.repeat,
     };
-    const base = cat === "routines" ? data.items : open;
-    const list = base.filter(test[cat]);
-    if (cat === "meetings") return list.sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || (a.time || "99:99").localeCompare(b.time || "99:99"));
-    if (cat === "routines") return list.sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"));
+    const base = c === "routines" ? data.items : open;
+    const list = base.filter(test[c]);
+    if (c === "meetings") return list.sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || (a.time || "99:99").localeCompare(b.time || "99:99"));
+    if (c === "routines") return list.sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"));
     return list.sort(byOrder);
   };
-
-  const projectItems = data.items.filter((i) => i.projectId === selP);
-  const boardItems = (filter === "all" ? projectItems : projectItems.filter((i) => i.status === filter)).sort(byOrder);
-  const logToday = data.sessions
-    .filter((s) => s.projectId === selP && sessDay(s) === t)
-    .sort((a, b) => b.start - a.start);
 
   const counts = {
     important: open.filter((i) => i.important).length,
@@ -331,44 +357,48 @@ export default function Timebox() {
     routines: open.filter((i) => !!i.repeat).length,
   };
 
-  // This-week card (Home)
   const week = data.sessions.filter((s) => { const d = sessDay(s); return d >= dayAgo(6) && d <= t; });
   const overdue = open.filter((i) => !i.repeat && !!i.due && i.due < t).sort((a, b) => a.due.localeCompare(b.due));
   const upcoming = open.filter((i) => !i.repeat && !!i.due && i.due >= t && i.due <= dayAgo(-7)).sort((a, b) => a.due.localeCompare(b.due));
-  const weekProj = data.projects
-    .map((p) => ({ name: p.name, sec: sumSec(week.filter((s) => s.projectId === p.id)) }))
-    .filter((p) => p.sec > 0)
-    .sort((a, b) => b.sec - a.sec);
-  const maxWeekProj = Math.max(1, ...weekProj.map((p) => p.sec));
+  const realItems = data.items.filter((i) => !i.repeat);
+  const doneCount = data.items.filter((i) => i.status === "done").length;
+  const rate = realItems.length ? Math.round((100 * realItems.filter((i) => i.status === "done").length) / realItems.length) : 0;
+  const dayBars = Array.from({ length: 7 }, (_, k) => {
+    const d = dayAgo(6 - k);
+    return {
+      d,
+      sec: sumSec(data.sessions.filter((s) => sessDay(s) === d)),
+      label: new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "narrow" }),
+    };
+  });
+  const maxBar = Math.max(1, ...dayBars.map((b) => b.sec));
 
-  // Overview (last 7 and 14 days)
-  const ovProj = data.projects
-    .map((p) => ({ name: p.name, sec: sumSec(week.filter((s) => s.projectId === p.id)) }))
-    .sort((a, b) => b.sec - a.sec);
-  const maxOvProj = Math.max(1, ...ovProj.map((p) => p.sec));
-  const days = Array.from({ length: 14 }, (_, k) => { const d = dayAgo(13 - k); return { d, sec: sumSec(data.sessions.filter((s) => sessDay(s) === d)) }; });
-  const maxDay = Math.max(1, ...days.map((d) => d.sec));
+  const projectItems = data.items.filter((i) => i.projectId === selP);
+  const boardItems = (filter === "all" ? projectItems : projectItems.filter((i) => i.status === filter)).sort(byOrder);
+  const logToday = data.sessions.filter((s) => s.projectId === selP && sessDay(s) === t).sort((a, b) => b.start - a.start);
 
-  // ---------- timer panel pieces ----------
   const running = !!(timer && timer.endAt);
-  const mine = !!(timer && selectedItem && timer.itemId === selectedItem.id);
+  const paused = !!(timer && !timer.endAt);
   const clockMs = timerLeft(timer);
   const totalMs = timer ? timer.boxMs : box * 60000;
-  const progress = Math.min(100, (100 * (1 - clockMs / totalMs)));
-  const timerTitle = timer ? (data.items.find((i) => i.id === timer.itemId)?.title ?? "Timebox") : "";
+  const progress = Math.min(100, 100 * (1 - clockMs / totalMs));
+  const timerItem = timer ? data.items.find((i) => i.id === timer.itemId) : null;
+  const focusTarget = selectedItem ?? (selP ? open.filter((i) => i.projectId === selP).sort(byOrder)[0] ?? null : null);
+  const statusLine = timer
+    ? `${running ? "Focusing on" : "Paused on"} ${timerItem?.title ?? "Focus"}`
+    : focusTarget ? `Ready to focus on ${focusTarget.title}` : selP ? "Add a task to this project to start" : "Select a project";
   if (typeof document !== "undefined") {
-    document.title = timer ? `${fmtClock(clockMs)} · ${timerTitle}` : "Timebox";
+    document.title = timer ? `${fmtClock(clockMs)} · Timebox` : "Timebox";
   }
 
-  // ---------- render ----------
-  if (auth === "loading") return <div className="center">Loading…</div>;
+  if (auth === "loading") return <div className="center muted">Loading…</div>;
 
   if (auth !== "in") {
     return (
       <div className="center">
         <form className="card auth" onSubmit={submitAuth}>
           <h1>Timebox</h1>
-          <p className="meta" style={{ margin: 0 }}>
+          <p className="muted" style={{ margin: 0 }}>
             {auth === "setup" ? "Create the password for your Timebox (at least 8 characters)." : "Sign in to continue."}
           </p>
           <input name="password" type="password" placeholder="Password" autoFocus required />
@@ -379,58 +409,84 @@ export default function Timebox() {
     );
   }
 
-  const renderItem = (i: Item, opts: { showProject?: boolean; drag?: boolean } = {}) => {
+  // ---------- pieces ----------
+  const renderRow = (i: Item, opts: { showProject?: boolean } = {}) => {
+    const done = isDone(i);
+    const dayToday = t;
+    const over = !!i.due && i.due < dayToday && i.status !== "done" && !i.repeat;
+    const badgeText = i.due === dayToday ? "Today" : over ? `Overdue ${i.due}` : i.due ? `Due ${i.due}` : i.time ? i.time : "";
+    const badgeClass = over ? "badge over" : i.due === dayToday ? "badge" : i.due ? "badge amber" : "badge plain";
     const delKey = "i:" + i.id;
     const spent = sumSec(data.sessions.filter((s) => s.itemId === i.id));
     return (
-      <ItemRow
-        key={i.id}
-        item={i}
-        projectName={opts.showProject ? projectName(i.projectId) : undefined}
-        selected={i.id === selI}
-        live={!!timer && timer.itemId === i.id}
-        spent={spent}
-        armed={armed === delKey}
-        onSelect={() => { setSelI(i.id); setSelP(i.projectId); setNote(""); }}
-        onStatus={() => cycleStatus(i)}
-        onStar={() => patchItem(i.id, { important: !i.important })}
-        onDelete={() => arm(delKey, () => deleteItem(i.id))}
-      />
+      <li key={i.id} className={`item${done ? " done" : ""}${i.id === selI ? " sel" : ""}`}
+        onClick={() => { setSelI(i.id); setSelP(i.projectId); setNote(""); }}>
+        <button className={`check${done ? " on" : ""}`} title="Mark done"
+          onClick={(e) => { e.stopPropagation(); cycleStatus(i); }}>
+          <svg className="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" /></svg>
+        </button>
+        <div className="body">
+          <span className="ititle">{i.title}</span>
+          {(opts.showProject || i.type === "meeting") && (
+            <span className="subline">
+              {opts.showProject && <i className="dot" style={{ background: projectColor(i.projectId) }} />}
+              {opts.showProject && <span>{projectName(i.projectId)}</span>}
+              {i.type === "meeting" && <span className="type">meeting</span>}
+            </span>
+          )}
+        </div>
+        {!!i.repeat && <span className="mark" title="Repeats">↻</span>}
+        {i.plannedFor === t && <span className="mark" title="Planned for today">☀</span>}
+        {badgeText && <span className={badgeClass}>{badgeText}</span>}
+        {timer && timer.itemId === i.id && <span className="live" title="Focus on" />}
+        {spent > 0 && <span className="itime">{fmtDur(spent)}</span>}
+        <button className={`star${i.important ? " on" : ""}`} title="Important"
+          onClick={(e) => { e.stopPropagation(); patchItem(i.id, { important: !i.important }); }}>
+          {i.important ? "★" : "☆"}
+        </button>
+        <button className={`del${armed === delKey ? " armed" : ""}`} title="Delete"
+          onClick={(e) => { e.stopPropagation(); arm(delKey, () => deleteItem(i.id)); }}>
+          {armed === delKey ? "Confirm" : "×"}
+        </button>
+      </li>
     );
   };
 
-  const timerPanel = (
-    <div className="card">
-      <div className="forItem">{selectedItem ? selectedItem.title : (selP ? "Pick a task to timebox" : "Select a project")}</div>
-      <div className="clock" style={{ color: note && !timer ? "var(--warn)" : undefined }}>{fmtClock(clockMs)}</div>
-      <div className="sub">{note}</div>
+  const focusCard = (
+    <section className="card focus">
+      <div className="card-h">
+        <Icon name="timer" className="" />
+        <h2>Focus time</h2>
+        <select value={selP ?? ""} onChange={(e) => { setSelP(e.target.value || null); setSelI(null); }}>
+          {data.projects.length === 0 && <option value="">No projects</option>}
+          {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </div>
+      <div className="clock" style={{ color: note && !timer ? "var(--red)" : undefined }}>{fmtClock(clockMs)}</div>
+      <div className="status">{note || statusLine}</div>
       <div className="presets">
         {PRESETS.map((m) => (
           <button key={m} className={box === m ? "on" : ""} disabled={!!timer} onClick={() => setBox(m)}>{m}m</button>
         ))}
-        <input
-          type="number" min={1} max={480} placeholder="min" disabled={!!timer}
+        <input type="number" min={1} max={480} placeholder="min" disabled={!!timer}
           value={PRESETS.includes(box) ? "" : box}
-          onChange={(e) => { const v = parseInt(e.target.value, 10); if (v > 0) setBox(Math.min(480, v)); }}
-        />
+          onChange={(e) => { const v = parseInt(e.target.value, 10); if (v > 0) setBox(Math.min(480, v)); }} />
       </div>
-      <div className="controls">
-        <button className="primary" style={{ minWidth: 110 }} disabled={!selectedItem} onClick={startOrPause}>
-          {running ? "Pause" : mine ? "Resume" : "Start"}
-        </button>
-        <button disabled={!timer} onClick={() => finishTimer(false)}>Finish &amp; log</button>
-        <button className="del" disabled={!timer} onClick={() => { setTimer(null); setNote(""); flash("Discarded"); }}>Discard</button>
-      </div>
-      <div className="bar"><div style={{ width: `${progress.toFixed(2)}%` }} /></div>
+      <button className="startbtn" disabled={!focusTarget && !timer} onClick={startOrPause}>
+        {running ? <>Pause</> : <><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" /></svg>{paused ? "Resume focus" : "Start focus"}</>}
+      </button>
+      {timer && (
+        <div className="focus-sub">
+          <button onClick={() => finishTimer(false)}>Finish &amp; log</button>
+          <button onClick={() => { setTimer(null); setNote(""); flash("Discarded"); }}>Discard</button>
+        </div>
+      )}
       {selectedItem && (
         <div className="details">
           <label>Due <input type="date" value={selectedItem.due} onChange={(e) => patchItem(selectedItem.id, { due: e.target.value })} /></label>
           <label>Repeat
             <select value={selectedItem.repeat} onChange={(e) => patchItem(selectedItem.id, { repeat: e.target.value as Item["repeat"] })}>
-              <option value="">None</option>
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
+              <option value="">None</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
             </select>
           </label>
           <label>Time <input type="time" value={selectedItem.time} onChange={(e) => patchItem(selectedItem.id, { time: e.target.value })} /></label>
@@ -439,131 +495,197 @@ export default function Timebox() {
           </button>
         </div>
       )}
-    </div>
+      <div className="bar"><div style={{ width: `${progress.toFixed(2)}%` }} /></div>
+    </section>
   );
 
-  return (
-    <>
-      <header className="top">
-        <nav className="tabs">
-          <button className={view === "home" ? "on" : ""} onClick={() => changeView("home")}>Home</button>
-          <button className={view === "projects" ? "on" : ""} onClick={() => changeView("projects")}>Projects</button>
-          <button className={view === "overview" ? "on" : ""} onClick={() => changeView("overview")}>Overview</button>
-        </nav>
-        <span className="sync">
-          {syncMsg} · <button style={{ border: "none", background: "none", padding: 0, color: "var(--muted)" }} onClick={signOut}>Sign out</button>
-        </span>
-      </header>
-
-      {view === "home" && (
-        <main className="one">
-          <section className="stack">
-            <div className="card">
-              <h1>Home</h1>
-              <div className="tiles" style={{ marginTop: 12 }}>
-                {(Object.keys(CAT_TITLE) as Cat[]).map((c) => (
-                  <button key={c} className={`tile${cat === c ? " on" : ""}`} onClick={() => changeCat(cat === c ? null : c)}>
-                    <span className="ico">{CAT_TITLE[c].split(" ")[0]}</span>
-                    <b>{counts[c]}</b>
-                    <span className="lbl">{CAT_TITLE[c].split(" ").slice(1).join(" ")}</span>
-                  </button>
-                ))}
-                <button className="tile" onClick={() => changeView("projects")}>
-                  <span className="ico">📁</span><b>{data.projects.length}</b><span className="lbl">Projects</span>
-                </button>
-              </div>
-              {cat && (
-                <div style={{ marginTop: 14 }}>
-                  <div className="row" style={{ marginBottom: 6 }}>
-                    <h2 style={{ margin: 0, flex: 1 }}>{CAT_TITLE[cat]}</h2>
-                    <button onClick={() => changeCat(null)}>Back</button>
-                  </div>
-                  <ul className="items">
-                    {catList().length ? catList().map((i) => renderItem(i, { showProject: true })) : <li className="empty">Nothing here.</li>}
-                  </ul>
-                </div>
-              )}
-            </div>
-
-            <div className="card">
-              <h1>Today · {new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</h1>
-              <CaptureBox onSubmit={capture} />
-              <ul className="items">
-                {todayList.length ? todayList.map((i) => renderItem(i, { showProject: true })) : <li className="empty">Nothing planned. Capture something above, or plan items from Projects.</li>}
-              </ul>
-              <div className="hint">Shows items planned for today, overdue or due today, and anything in Doing.</div>
-            </div>
-
-            <div className="card">
-              <h2>This week</h2>
-              <div className="stats">
-                <div className="stat"><b>{fmtDur(sumSec(week))}</b><span>Logged this week</span></div>
-                <div className="stat"><b>{week.length}</b><span>Sessions</span></div>
-                <div className="stat"><b>{open.filter((i) => i.repeat).length}</b><span>Routines left today</span></div>
-                <div className="stat"><b>{overdue.length}</b><span>Overdue</span></div>
-              </div>
-              <h2 style={{ marginTop: 16 }}>Time per project · last 7 days</h2>
-              {weekProj.length ? weekProj.map((p) => (
-                <div className="ovrow" key={p.name}>
-                  <span>{p.name}</span>
-                  <div className="track"><div className="fill" style={{ width: `${((p.sec / maxWeekProj) * 100).toFixed(1)}%` }} /></div>
-                  <span>{fmtDur(p.sec)}</span>
-                </div>
-              )) : <div className="empty">No time logged this week yet. Start a task timer and it shows here.</div>}
-              <h2 style={{ marginTop: 16 }}>Overdue and due in the next 7 days</h2>
-              <ul className="ulist">
-                {[...overdue, ...upcoming].slice(0, 8).length
-                  ? [...overdue, ...upcoming].slice(0, 8).map((i) => (
-                      <li key={i.id} className={i.due < t ? "over" : ""}>
-                        <span>{projectName(i.projectId)} · {i.title}</span>
-                        <span>{i.due < t ? "overdue · " : ""}{i.due}</span>
-                      </li>
-                    ))
-                  : <li className="empty">Nothing overdue or due in the next 7 days.</li>}
-              </ul>
-            </div>
-
-            {timerPanel}
-          </section>
-        </main>
+  const sidebar = (
+    <aside className="side">
+      <div className="brand">
+        <span className="logo"><Icon name="bolt" /></span>
+        Timebox
+      </div>
+      <nav className="nav">
+        <button className={view === "home" ? "on" : ""} onClick={() => changeView("home")}><Icon name="home" />Home</button>
+        <button className={view === "projects" ? "on" : ""} onClick={() => changeView("projects")}><Icon name="folder" />Projects</button>
+        <button className={view === "overview" ? "on" : ""} onClick={() => changeView("overview")}><Icon name="chart" />Overview</button>
+      </nav>
+      <div className="nav">
+        <div className="sep" />
+        <button onClick={() => setSettingsOpen((o) => !o)}><Icon name="gear" />Settings</button>
+        <button onClick={() => flash("Help isn't set up yet")}><Icon name="help" />Help</button>
+      </div>
+      <div className="spacer" />
+      {settingsOpen && (
+        <div className="settings-pop">
+          <p className="meta">Signed in as {NAME}</p>
+          <button onClick={signOut}>Sign out</button>
+        </div>
       )}
+      <div className="side-card">
+        <span style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+          <Icon name="bolt" />
+        </span>
+        <b>Stay focused</b>
+        <span>{week.length ? `${week.length} focus session${week.length === 1 ? "" : "s"} this week` : "Start a focus session to see progress"}</span>
+      </div>
+    </aside>
+  );
 
-      {view === "projects" && (
-        <main>
-          <aside className="card">
-            <h1>Projects</h1>
+  const bottomNav = (
+    <nav className="bottomnav">
+      <button className={view === "home" ? "on" : ""} onClick={() => changeView("home")}><Icon name="home" />Home</button>
+      <button className={view === "projects" ? "on" : ""} onClick={() => changeView("projects")}><Icon name="folder" />Projects</button>
+      <button className={view === "overview" ? "on" : ""} onClick={() => changeView("overview")}><Icon name="chart" />Overview</button>
+    </nav>
+  );
+
+  let body: ReactNode;
+
+  if (view === "home") {
+    body = (
+      <>
+        <header className="head">
+          <div className="greet">
+            <h1>{greeting()}, {NAME} 👋</h1>
+            <p>{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })} · Your productivity space</p>
+          </div>
+          <button className="primary newbtn" onClick={() => captureRef.current?.focus()}>
+            <Icon name="plus" />New task
+          </button>
+        </header>
+
+        <section className="kpis">
+          {(Object.keys(CAT_TITLE) as Cat[]).map((c) => {
+            const iconName = c === "important" ? "star" : c === "todo" ? "check" : c === "meetings" ? "cal" : "folder";
+            return (
+              <button key={c} className={`tile${cat === c ? " on" : ""}`} onClick={() => setCat(cat === c ? null : c)}>
+                <span className="ic"><Icon name={iconName} /></span>
+                <span>
+                  <span className="num" style={{ display: "block" }}>{String(counts[c]).padStart(2, "0")}</span>
+                  <span className="lbl">{CAT_TITLE[c]}</span>
+                </span>
+                <span className="chev"><Icon name="chev" /></span>
+              </button>
+            );
+          })}
+        </section>
+
+        {cat && (
+          <section className="card">
+            <div className="card-h">
+              <h2>{CAT_TITLE[cat]}</h2>
+              <button onClick={() => setCat(null)}>Back</button>
+            </div>
+            <ul className="items">
+              {catList(cat).length ? catList(cat).map((i) => renderRow(i, { showProject: true })) : <li className="empty">Nothing here.</li>}
+            </ul>
+          </section>
+        )}
+
+        <div className="cols">
+          <section className="card">
+            <div className="card-h">
+              <h2>Today&apos;s tasks</h2>
+              <button className="link" onClick={() => changeView("projects")}>View all <Icon name="chev" /></button>
+            </div>
+            <div className="capture">
+              <Icon name="plus" />
+              <input
+                ref={captureRef}
+                placeholder="Add a task or capture an idea…"
+                maxLength={140}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") { const v = e.currentTarget.value; e.currentTarget.value = ""; capture(v); }
+                }}
+              />
+            </div>
+            <ul className="items">
+              {todayList.length ? todayList.map((i) => renderRow(i, { showProject: true })) : <li className="empty">Nothing planned. Capture something above, or plan items from Projects.</li>}
+            </ul>
+            <button className="add-another" onClick={() => captureRef.current?.focus()}>
+              <Icon name="plus" />Add another task
+            </button>
+          </section>
+
+          {focusCard}
+        </div>
+
+        <section className="card">
+          <div className="card-h">
+            <Icon name="bars" />
+            <h2>Your week</h2>
+            <span className="muted" style={{ fontSize: 14 }}>Last 7 days</span>
+          </div>
+          <div className="week">
+            <div className="week-stats">
+              <div className="wstat">
+                <div className="row1"><Icon name="timer" /></div>
+                <b>{(sumSec(week) / 3600).toFixed(1)}h</b>
+                <span>Focus time</span>
+              </div>
+              <div className="wstat">
+                <div className="row1"><Icon name="check" /></div>
+                <b>{doneCount}</b>
+                <span>Completed</span>
+              </div>
+              <div className="wstat">
+                <div className="row1"><Icon name="chart" /></div>
+                <b>{rate}%</b>
+                <span>Completion rate</span>
+              </div>
+            </div>
+            <div>
+              <div className="bars">
+                {dayBars.map((b) => (
+                  <div key={b.d} className={`col${b.d === t ? " today" : ""}`} title={`${b.d}: ${fmtDur(b.sec)}`}>
+                    <i style={{ height: `${Math.max(4, (b.sec / maxBar) * 100).toFixed(1)}%` }} />
+                  </div>
+                ))}
+              </div>
+              <div className="bars-l">
+                {dayBars.map((b) => <span key={b.d} className={b.d === t ? "today" : ""}>{b.label}</span>)}
+              </div>
+            </div>
+          </div>
+        </section>
+      </>
+    );
+  } else if (view === "projects") {
+    body = (
+      <>
+        <header className="page-title">
+          <h1>Projects</h1>
+          <p>{data.projects.length} project{data.projects.length === 1 ? "" : "s"} · {fmtDur(sumSec(data.sessions))} logged in total</p>
+        </header>
+        <div className="two">
+          <section className="card">
+            <div className="card-h"><h2>All projects</h2></div>
             <AddProjectBox onAdd={addProject} />
-            <p className="meta" style={{ margin: "10px 0 0" }}>Logged today: <b>{fmtDur(sumSec(data.sessions.filter((s) => sessDay(s) === t)))}</b></p>
             <ul className="projects">
               {data.projects.length === 0 && <li className="empty">No projects yet. Add one above.</li>}
               {data.projects.map((p) => {
                 const key = "p:" + p.id;
                 return (
                   <li key={p.id} className={p.id === selP ? "sel" : ""} onClick={() => { setSelP(p.id); setSelI(null); setNote(""); }}>
-                    {timer && timer.projectId === p.id && <span className="live" />}
+                    <i className="dot" style={{ background: projectColor(p.id) }} />
                     <span className="name">{p.name}</span>
                     <span className="tot">{fmtDur(sumSec(data.sessions.filter((s) => s.projectId === p.id)))}</span>
-                    <button
-                      className={`del${armed === key ? " armed" : ""}`}
-                      title="Delete project"
-                      onClick={(e) => { e.stopPropagation(); arm(key, () => deleteProject(p.id)); }}
-                    >
+                    <button className={`del${armed === key ? " armed" : ""}`} title="Delete project"
+                      onClick={(e) => { e.stopPropagation(); arm(key, () => deleteProject(p.id)); }}>
                       {armed === key ? "Confirm" : "×"}
                     </button>
                   </li>
                 );
               })}
             </ul>
-          </aside>
+          </section>
 
-          <section className="stack">
-            <div className="card">
+          <section className="stack" style={{ display: "grid", gap: 22 }}>
+            <section className="card">
               {selP ? (
                 <>
-                  <h1>{projectName(selP)}</h1>
-                  <div className="meta">
-                    {projectItems.length} item{projectItems.length === 1 ? "" : "s"} · {fmtDur(sumSec(data.sessions.filter((s) => s.projectId === selP)))} logged
-                  </div>
+                  <div className="card-h"><h2>{projectName(selP)}</h2><span className="muted" style={{ fontSize: 14 }}>{projectItems.length} item{projectItems.length === 1 ? "" : "s"} · {fmtDur(sumSec(data.sessions.filter((s) => s.projectId === selP)))} logged</span></div>
                   <AddItemBox onAdd={(title, type) => addItem(selP, title, type)} />
                   <div className="filters">
                     {(["all", "todo", "doing", "done"] as Filter[]).map((f) => (
@@ -573,25 +695,22 @@ export default function Timebox() {
                     ))}
                   </div>
                   <ul className="items">
-                    {boardItems.length
-                      ? boardItems.map((i) => renderItem(i))
-                      : <li className="empty">{projectItems.length ? "Nothing in this filter." : "No stories, tasks or bugs yet."}</li>}
+                    {boardItems.length ? boardItems.map((i) => renderRow(i)) : <li className="empty">{projectItems.length ? "Nothing in this filter." : "No stories, tasks or bugs yet."}</li>}
                   </ul>
-                  <div className="hint">○ to do · ◐ doing · ✓ done · ☀ planned for today · ↻ repeats</div>
                 </>
               ) : (
                 <div className="empty">Create a project on the left to get started.</div>
               )}
-            </div>
-            {timerPanel}
-            <div className="card">
+            </section>
+            {focusCard}
+            <section className="card">
               <div className="stats">
                 <div className="stat"><b>{fmtDur(sumSec(data.sessions.filter((s) => s.itemId === selI)))}</b><span>This task</span></div>
                 <div className="stat"><b>{data.sessions.filter((s) => s.itemId === selI).length}</b><span>Sessions on task</span></div>
                 <div className="stat"><b>{fmtDur(sumSec(data.sessions.filter((s) => s.projectId === selP && sessDay(s) === t)))}</b><span>Project today</span></div>
                 <div className="stat"><b>{fmtDur(sumSec(data.sessions.filter((s) => s.projectId === selP)))}</b><span>Project all time</span></div>
               </div>
-              <h2 style={{ marginTop: 16 }}>Today&apos;s sessions in this project</h2>
+              <h2 className="muted" style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: ".06em", margin: "18px 0 8px" }}>Today&apos;s sessions in this project</h2>
               <ul className="log">
                 {logToday.length ? logToday.map((s) => (
                   <li key={s.id}>
@@ -601,127 +720,111 @@ export default function Timebox() {
                   </li>
                 )) : <li className="empty">No sessions today.</li>}
               </ul>
-            </div>
+            </section>
           </section>
-        </main>
-      )}
-
-      {view === "overview" && (
-        <main className="one">
-          <section className="stack">
-            <div className="kpis">
-              <div className="kpi"><b>{data.projects.length}</b><span>Projects</span></div>
-              <div className="kpi"><b>{open.length}</b><span>Open items</span></div>
-              <div className="kpi"><b>{overdue.length}</b><span>Overdue</span></div>
-              <div className="kpi"><b>{(sumSec(week) / 3600).toFixed(1)}</b><span>Hours last 7 days</span></div>
-              <div className="kpi"><b>{week.length}</b><span>Sessions last 7 days</span></div>
-            </div>
-            <div className="ovgrid">
-              <div className="card">
-                <h2>Time per project · last 7 days</h2>
-                {ovProj.length ? ovProj.map((p) => (
-                  <div className="ovrow" key={p.name}>
-                    <span>{p.name}</span>
-                    <div className="track"><div className="fill" style={{ width: `${((p.sec / maxOvProj) * 100).toFixed(1)}%` }} /></div>
-                    <span>{fmtDur(p.sec)}</span>
-                  </div>
-                )) : <div className="empty">No projects yet.</div>}
-              </div>
-              <div className="card">
-                <h2>Daily time · last 14 days</h2>
-                <div className="ovdays">
-                  {days.map((d) => (
-                    <div className="ovday" key={d.d} title={`${d.d}: ${fmtDur(d.sec)}`}>
-                      <i style={{ height: `${((d.sec / maxDay) * 100).toFixed(1)}%` }} />
-                    </div>
-                  ))}
+        </div>
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <header className="page-title">
+          <h1>Overview</h1>
+          <p>Your projects, time and deadlines at a glance</p>
+        </header>
+        <div className="kpis-sm">
+          <div className="kpi"><b>{data.projects.length}</b><span>Projects</span></div>
+          <div className="kpi"><b>{open.length}</b><span>Open items</span></div>
+          <div className="kpi"><b>{overdue.length}</b><span>Overdue</span></div>
+          <div className="kpi"><b>{(sumSec(week) / 3600).toFixed(1)}</b><span>Hours last 7 days</span></div>
+          <div className="kpi"><b>{week.length}</b><span>Sessions last 7 days</span></div>
+        </div>
+        <div className="ovgrid">
+          <section className="card">
+            <div className="card-h"><h2>Time per project · last 7 days</h2></div>
+            {data.projects.length ? data.projects.map((p) => {
+              const sec = sumSec(week.filter((s) => s.projectId === p.id));
+              const max = Math.max(1, ...data.projects.map((q) => sumSec(week.filter((s) => s.projectId === q.id))));
+              return (
+                <div className="ovrow" key={p.id}>
+                  <span>{p.name}</span>
+                  <div className="track"><div className="fill" style={{ width: `${((sec / max) * 100).toFixed(1)}%` }} /></div>
+                  <span>{fmtDur(sec)}</span>
                 </div>
-                <div className="ovdays" style={{ height: "auto" }}>
-                  {days.map((d) => <div className="ovlbl" key={d.d}>{d.d.slice(8)}</div>)}
-                </div>
-              </div>
-            </div>
-            <div className="card">
-              <h2>Status by project</h2>
-              {data.projects.length ? data.projects.map((p) => {
-                const its = data.items.filter((i) => i.projectId === p.id);
-                const pct = (s: string) => (its.length ? ((its.filter((i) => i.status === s).length / its.length) * 100).toFixed(1) : "0");
-                return (
-                  <div className="ovrow" key={p.id}>
-                    <span>{p.name}</span>
-                    <div className="stack2">
-                      <div className="s-todo" style={{ width: `${pct("todo")}%` }} />
-                      <div className="s-doing" style={{ width: `${pct("doing")}%` }} />
-                      <div className="s-done" style={{ width: `${pct("done")}%` }} />
-                    </div>
-                    <span>{its.length}</span>
-                  </div>
-                );
-              }) : <div className="empty">No projects yet.</div>}
-            </div>
-            <div className="card">
-              <h2>Due in the next 7 days</h2>
-              <ul className="ulist">
-                {[...overdue, ...upcoming].length ? [...overdue, ...upcoming].map((i) => (
-                  <li key={i.id} className={i.due < t ? "over" : ""}>
-                    <span>{projectName(i.projectId)} · {i.title}</span>
-                    <span>{i.due < t ? "overdue · " : ""}{i.due}</span>
-                  </li>
-                )) : <li className="empty">Nothing due in the next 7 days.</li>}
-              </ul>
-            </div>
+              );
+            }) : <div className="empty">No projects yet.</div>}
           </section>
-        </main>
-      )}
+          <section className="card">
+            <div className="card-h"><h2>Daily time · last 14 days</h2></div>
+            {(() => {
+              const days = Array.from({ length: 14 }, (_, k) => { const d = dayAgo(13 - k); return { d, sec: sumSec(data.sessions.filter((s) => sessDay(s) === d)) }; });
+              const max = Math.max(1, ...days.map((x) => x.sec));
+              return (
+                <>
+                  <div className="ovdays">
+                    {days.map((x) => (
+                      <div className="ovday" key={x.d} title={`${x.d}: ${fmtDur(x.sec)}`}>
+                        <i style={{ height: `${Math.max(4, (x.sec / max) * 100).toFixed(1)}%` }} />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="ovdays" style={{ height: "auto" }}>
+                    {days.map((x) => <div className="ovlbl" key={x.d}>{x.d.slice(8)}</div>)}
+                  </div>
+                </>
+              );
+            })()}
+          </section>
+        </div>
+        <section className="card">
+          <div className="card-h"><h2>Status by project</h2></div>
+          {data.projects.length ? data.projects.map((p) => {
+            const its = data.items.filter((i) => i.projectId === p.id);
+            const pct = (s: string) => (its.length ? ((its.filter((i) => i.status === s).length / its.length) * 100).toFixed(1) : "0");
+            return (
+              <div className="ovrow" key={p.id}>
+                <span>{p.name}</span>
+                <div className="stack2">
+                  <div className="s-todo" style={{ width: `${pct("todo")}%` }} />
+                  <div className="s-doing" style={{ width: `${pct("doing")}%` }} />
+                  <div className="s-done" style={{ width: `${pct("done")}%` }} />
+                </div>
+                <span>{its.length}</span>
+              </div>
+            );
+          }) : <div className="empty">No projects yet.</div>}
+        </section>
+        <section className="card">
+          <div className="card-h"><h2>Overdue and due in the next 7 days</h2></div>
+          <ul className="ulist">
+            {[...overdue, ...upcoming].length ? [...overdue, ...upcoming].map((i) => (
+              <li key={i.id} className={i.due < t ? "over" : ""}>
+                <span>{projectName(i.projectId)} · {i.title}</span>
+                <span>{i.due < t ? "overdue · " : ""}{i.due}</span>
+              </li>
+            )) : <li className="empty">Nothing due in the next 7 days.</li>}
+          </ul>
+        </section>
+      </>
+    );
+  }
 
+  return (
+    <div className="shell">
+      {sidebar}
+      <div className="content">
+        <div className="topbar">
+          <button className="iconbtn" title="Search" onClick={() => flash("Search isn't set up yet")}><Icon name="search" /></button>
+          <button className="iconbtn" title="Notifications" onClick={() => flash("No notifications")}>
+            <Icon name="bell" /><span className="dot" />
+          </button>
+          <div className="avatar" title={NAME}>{NAME[0]}</div>
+        </div>
+        {body}
+        <div className="hint" style={{ textAlign: "center" }}>{syncMsg}</div>
+      </div>
+      {bottomNav}
       {toast && <div className="toast">{toast}</div>}
-    </>
-  );
-}
-
-function ItemRow(props: {
-  item: Item; projectName?: string; selected: boolean; live: boolean; spent: number; armed: boolean;
-  onSelect: () => void; onStatus: () => void; onStar: () => void; onDelete: () => void;
-}) {
-  const i = props.item;
-  const t = todayStr();
-  const done = isDone(i);
-  const over = !!i.due && i.due < t && i.status !== "done" && !i.repeat;
-  const badge = i.type === "meeting" && (i.due || i.time)
-    ? [i.due === t ? "Today" : i.due, i.time].filter(Boolean).join(" · ")
-    : i.due ? (over ? `Overdue ${i.due}` : i.due === t ? "Due today" : `Due ${i.due}`) : "";
-  return (
-    <li className={`item ${done ? "done" : i.status}${props.selected ? " sel" : ""}`} onClick={props.onSelect}>
-      <button className={`star${i.important ? " on" : ""}`} title="Important" onClick={(e) => { e.stopPropagation(); props.onStar(); }}>
-        {i.important ? "★" : "☆"}
-      </button>
-      <button className="st" title="Change status" onClick={(e) => { e.stopPropagation(); props.onStatus(); }}>
-        {SYM[done ? "done" : i.status]}
-      </button>
-      {i.type === "meeting" && <span className="type">meeting</span>}
-      <span className="ititle">{i.title}</span>
-      {props.projectName && <span className="pn">{props.projectName}</span>}
-      {!!i.repeat && <span className="mark" title="Repeats">↻</span>}
-      {i.plannedFor === t && <span className="mark" title="Planned for today">☀</span>}
-      {badge && <span className={`badge${over ? " over" : ""}`}>{badge}</span>}
-      {props.live && <span className="live" title="Timer on" />}
-      <span className="itime">{fmtDur(props.spent)}</span>
-      <button className={`del${props.armed ? " armed" : ""}`} title="Delete" onClick={(e) => { e.stopPropagation(); props.onDelete(); }}>
-        {props.armed ? "Confirm" : "×"}
-      </button>
-    </li>
-  );
-}
-
-function CaptureBox({ onSubmit }: { onSubmit: (title: string) => void }) {
-  const [value, setValue] = useState("");
-  return (
-    <div className="add">
-      <input
-        placeholder="Capture anything for today (goes to Inbox)…" maxLength={140} value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter") { onSubmit(value); setValue(""); } }}
-      />
     </div>
   );
 }
@@ -730,7 +833,7 @@ function AddProjectBox({ onAdd }: { onAdd: (name: string) => void }) {
   const [value, setValue] = useState("");
   const submit = () => { onAdd(value); setValue(""); };
   return (
-    <div className="row" style={{ marginTop: 12 }}>
+    <div className="add">
       <input placeholder="New project…" maxLength={60} value={value} onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") submit(); }} />
       <button className="primary" onClick={submit}>Add</button>
