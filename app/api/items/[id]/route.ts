@@ -13,6 +13,10 @@ export async function PATCH(request: Request, { params }: Ctx) {
   const { sets, values } = itemPatch(body);
   if (!sets) return Response.json({ ok: true });
   await execute(`UPDATE items SET ${sets} WHERE id = ?`, [...values, id]);
+  // A task moved to another project takes its logged time with it.
+  if (typeof body.projectId === "string") {
+    await execute("UPDATE sessions SET project_id = ? WHERE item_id = ?", [body.projectId, id]);
+  }
   return Response.json({ ok: true });
 }
 

@@ -1,0 +1,7 @@
+{
+  "tool_name": "mcp__claude_ai_Cloudflare__execute",
+  "tool_input_preview": "{\"code\":\"async () => {\\n  const id='2f57ad12-3167-49a2-a385-9d9e1246e5f3';\\n  const q = async (sql) => (await cloudflare.request({method:'POST', path:`/accounts/${accountId}/d1/database/${id}/query`, ...",
+  "error": "Error: Cloudflare API error: POST /accounts/b4d32831087d1fd31b2f0229771d982a/d1/database/2f57ad12-3167-49a2-a385-9d9e1246e5f3/query returned HTTP 400 (Ray ID a6e3043a48e0ad86-IAD).\n\n{\n  \"messages\": [],\n  \"result\": [],\n  \"success\": false,\n  \"errors\": [\n    {\n      \"code\": 7500,\n      \"message\": \"no such column: s.start at offset 89: SQLITE_ERROR\"\n    }\n  ]\n}",
+  "timestamp": "2026-12-22T23:48:18.229Z",
+  "retry_count": 1
+}

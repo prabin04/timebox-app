@@ -211,6 +211,38 @@ export default function Timebox() {
     api("PATCH", `/api/items/${id}`, patch).then((r) => { if (!r.ok) { flash("Could not save"); refresh(); } });
   };
 
+  const renameItem = (id: string, title: string) => {
+    const clean = title.trim().slice(0, 140);
+    if (clean) patchItem(id, { title: clean });
+  };
+
+  // Moving a task also moves its logged time (the server does the same).
+  const moveItem = (id: string, projectId: string) => {
+    setData((d) => ({ ...d, sessions: d.sessions.map((s) => (s.itemId === id ? { ...s, projectId } : s)) }));
+    if (timerRef.current?.itemId === id) setTimer({ ...timerRef.current, projectId });
+    patchItem(id, { projectId });
+    setSelP(projectId);
+  };
+
+  const renameProject = (id: string, name: string) => {
+    const clean = name.trim().slice(0, 60);
+    if (!clean) return;
+    setData((d) => ({ ...d, projects: d.projects.map((p) => (p.id === id ? { ...p, name: clean } : p)) }));
+    api("PATCH", `/api/projects/${id}`, { name: clean }).then((r) => { if (!r.ok) { flash("Could not rename"); refresh(); } });
+  };
+
+  const setSessionMinutes = (id: string, minutes: number) => {
+    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440) { flash("Enter 1 to 1440 minutes"); return; }
+    const seconds = Math.round(minutes * 60);
+    setData((d) => ({ ...d, sessions: d.sessions.map((s) => (s.id === id ? { ...s, seconds } : s)) }));
+    api("PATCH", `/api/sessions/${id}`, { seconds }).then((r) => { if (!r.ok) { flash("Could not save"); refresh(); } });
+  };
+
+  const deleteSession = (id: string) => {
+    setData((d) => ({ ...d, sessions: d.sessions.filter((s) => s.id !== id) }));
+    api("DELETE", `/api/sessions/${id}`).then((r) => { if (!r.ok) { flash("Could not delete"); refresh(); } });
+  };
+
   const startOrPause = () => {
     const d = dataRef.current;
     // Use the selected task, or the first open task in the selected project
@@ -490,6 +522,16 @@ export default function Timebox() {
       )}
       {selectedItem && (
         <div className="details">
+          <label className="wide">Title
+            <input key={selectedItem.id} defaultValue={selectedItem.title} maxLength={140}
+              onBlur={(e) => { if (e.target.value.trim() !== selectedItem.title) renameItem(selectedItem.id, e.target.value); }}
+              onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = selectedItem.title; e.currentTarget.blur(); } }} />
+          </label>
+          <label>Project
+            <select value={selectedItem.projectId} onChange={(e) => moveItem(selectedItem.id, e.target.value)}>
+              {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
           <label>Due <input type="date" value={selectedItem.due} onChange={(e) => patchItem(selectedItem.id, { due: e.target.value })} /></label>
           <label>Repeat
             <select value={selectedItem.repeat} onChange={(e) => patchItem(selectedItem.id, { repeat: e.target.value as Item["repeat"] })}>
@@ -693,7 +735,7 @@ export default function Timebox() {
             <section className="card">
               {selP ? (
                 <>
-                  <div className="card-h"><h2>{projectName(selP)}</h2><span className="muted" style={{ fontSize: 14 }}>{projectItems.length} item{projectItems.length === 1 ? "" : "s"} · {fmtDur(sumSec(data.sessions.filter((s) => s.projectId === selP)))} logged</span></div>
+                  <div className="card-h"><h2><EditableText key={selP} value={projectName(selP)} maxLength={60} label="Rename project" onSave={(v) => renameProject(selP, v)} /></h2><span className="muted" style={{ fontSize: 14 }}>{projectItems.length} item{projectItems.length === 1 ? "" : "s"} · {fmtDur(sumSec(data.sessions.filter((s) => s.projectId === selP)))} logged</span></div>
                   <AddItemBox onAdd={(title, type) => addItem(selP, title, type)} />
                   <div className="filters">
                     {(["all", "todo", "doing", "done"] as Filter[]).map((f) => (
@@ -720,13 +762,21 @@ export default function Timebox() {
               </div>
               <h2 className="muted" style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: ".06em", margin: "18px 0 8px" }}>Today&apos;s sessions in this project</h2>
               <ul className="log">
-                {logToday.length ? logToday.map((s) => (
-                  <li key={s.id}>
-                    <span>{new Date(s.start).toTimeString().slice(0, 5)}</span>
-                    <span className="lt">{data.items.find((i) => i.id === s.itemId)?.title ?? "(no task)"}</span>
-                    <span>{fmtDur(s.seconds)}</span>
-                  </li>
-                )) : <li className="empty">No sessions today.</li>}
+                {logToday.length ? logToday.map((s) => {
+                  const key = "s:" + s.id;
+                  return (
+                    <li key={s.id}>
+                      <span>{new Date(s.start).toTimeString().slice(0, 5)}</span>
+                      <span className="lt">{data.items.find((i) => i.id === s.itemId)?.title ?? "(no task)"}</span>
+                      <EditableText value={String(Math.max(1, Math.round(s.seconds / 60)))} display={fmtDur(s.seconds)} inputMode="numeric"
+                        label="Edit minutes" onSave={(v) => setSessionMinutes(s.id, Number(v))} />
+                      <button className={`del${armed === key ? " armed" : ""}`} title="Delete session"
+                        onClick={() => arm(key, () => deleteSession(s.id))}>
+                        {armed === key ? "Confirm" : "×"}
+                      </button>
+                    </li>
+                  );
+                }) : <li className="empty">No sessions today.</li>}
               </ul>
             </section>
           </section>
@@ -863,5 +913,30 @@ function AddItemBox({ onAdd }: { onAdd: (title: string, type: "task" | "meeting"
         onKeyDown={(e) => { if (e.key === "Enter") submit(); }} />
       <button className="primary" onClick={submit}>Add</button>
     </div>
+  );
+}
+
+// Tap the text to edit it; Enter or tapping away saves, Escape cancels.
+function EditableText({ value, display, onSave, maxLength, inputMode, label }: {
+  value: string; display?: string; onSave: (v: string) => void; maxLength?: number;
+  inputMode?: "numeric" | "text"; label: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  if (!editing) {
+    return (
+      <button type="button" className="editable" title={label} aria-label={`${label}: ${display ?? value}`}
+        onClick={(e) => { e.stopPropagation(); setDraft(value); setEditing(true); }}>
+        {display ?? value}
+      </button>
+    );
+  }
+  const save = () => { setEditing(false); if (draft.trim() && draft.trim() !== value) onSave(draft); };
+  return (
+    <input className="editable-input" autoFocus value={draft} maxLength={maxLength} inputMode={inputMode} aria-label={label}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(false); }} />
   );
 }
