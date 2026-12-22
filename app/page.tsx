@@ -170,6 +170,13 @@ export default function Timebox() {
     localStorage.setItem(SEL_KEY, JSON.stringify({ p: selP, i: selI }));
   }, [selP, selI]);
 
+  // The entrance animation plays once after sign-in; later view switches render instantly.
+  useEffect(() => {
+    if (auth !== "in") return;
+    const id = setTimeout(() => { document.documentElement.dataset.entered = "1"; }, 700);
+    return () => clearTimeout(id);
+  }, [auth]);
+
   const changeView = (v: View) => { setView(v); localStorage.setItem(VIEW_KEY, v); setSettingsOpen(false); };
   const setBox = (min: number) => {
     if (timerRef.current) return;
@@ -495,7 +502,7 @@ export default function Timebox() {
           </button>
         </div>
       )}
-      <div className="bar"><div style={{ width: `${progress.toFixed(2)}%` }} /></div>
+      <div className="bar"><div style={{ transform: `scaleX(${(progress / 100).toFixed(4)})` }} /></div>
     </section>
   );
 
@@ -573,7 +580,7 @@ export default function Timebox() {
         </section>
 
         {cat && (
-          <section className="card">
+          <section className="card reveal">
             <div className="card-h">
               <h2>{CAT_TITLE[cat]}</h2>
               <button onClick={() => setCat(null)}>Back</button>

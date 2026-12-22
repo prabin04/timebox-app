@@ -8,8 +8,7 @@
 [hidden]{display:none!important}
 body{margin:0;font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
-button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform 100ms ease-out,background-color 160ms ease-out,border-color 160ms ease-out}
-button:active{transform:scale(.97)}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 input,select{padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card2);min-width:0;outline:none}
 input:focus,select:focus{border-color:var(--green)}
 button{padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}
@@ -230,15 +229,6 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
   .greet h1,
   .page-title h1 {
     letter-spacing: -.035em;
-  }
-
-  .card,
-  .tile,
-  .kpi,
-  .wstat,
-  .stat {
-    backdrop-filter: blur(20px) saturate(140%);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
   }
 
   .card {
@@ -498,9 +488,6 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
     animation-duration: 100ms !important;
   }
 
-  button:active {
-    transform: none;
-  }
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -557,12 +544,13 @@ body::after{
 .shell,.center{position:relative;z-index:2}
 
 /* motion defaults */
-button{transition:transform 420ms var(--spring),background-color 360ms var(--spring),border-color 360ms var(--spring),color 360ms var(--spring),box-shadow 420ms var(--spring)}
-button:active{transform:scale(.98)}
+/* press snaps in (100ms), release settles (160ms); colour changes use plain ease */
+button{transition:transform 160ms var(--out),background-color 150ms ease,border-color 150ms ease,color 150ms ease,box-shadow 200ms var(--out)}
+button:active{transform:scale(.97);transition-duration:100ms}
 svg.i{stroke-width:1.45}
 
 /* inputs: recessed wells */
-input,select{border-radius:14px;border-color:var(--hair);background:rgba(255,255,255,.025);box-shadow:inset 0 1px 2px rgba(0,0,0,.4);transition:border-color 360ms var(--spring),box-shadow 360ms var(--spring)}
+input,select{border-radius:14px;border-color:var(--hair);background:rgba(255,255,255,.025);box-shadow:inset 0 1px 2px rgba(0,0,0,.4);transition:border-color 150ms ease,box-shadow 150ms ease}
 input:focus,select:focus{border-color:rgba(166,217,176,.5);box-shadow:inset 0 1px 2px rgba(0,0,0,.4),0 0 0 4px rgba(166,217,176,.08)}
 button{border-color:var(--hair);background:rgba(255,255,255,.03)}
 button:hover{border-color:var(--hair-2)}
@@ -594,7 +582,8 @@ button:hover{border-color:var(--hair-2)}
 .wstat,.stat{background:rgba(255,255,255,.025);border:1px solid var(--hair);box-shadow:var(--hi);border-radius:18px;backdrop-filter:none;-webkit-backdrop-filter:none}
 
 /* tiles */
-.tile{transition:transform 520ms var(--spring),border-color 360ms var(--spring),box-shadow 520ms var(--spring)}
+.tile{transition:transform 200ms var(--out),border-color 150ms ease,box-shadow 200ms var(--out)}
+.tile:active{transform:scale(.97);transition-duration:100ms}
 .tile .ic{width:44px;height:44px;border-radius:14px;background:rgba(166,217,176,.07);border:1px solid rgba(166,217,176,.14);box-shadow:var(--hi)}
 .tile .ic svg{width:22px;height:22px;stroke-width:1.4}
 .tile .num{font-weight:500;letter-spacing:-.04em}
@@ -602,16 +591,16 @@ button:hover{border-color:var(--hair-2)}
 @media (hover:hover){.tile:hover{transform:translateY(-2px)}}
 
 /* rows */
-.item,.projects li{transition:background-color 360ms var(--spring),border-color 360ms var(--spring)}
+.item,.projects li{transition:background-color 150ms ease,border-color 150ms ease}
 .item:hover,.projects li:hover{background:rgba(255,255,255,.03)}
 .item.sel,.projects li.sel{background:rgba(166,217,176,.05);border-color:rgba(166,217,176,.35)}
-.check{border-radius:50%;border:1.5px solid #3d423c;transition:background-color 360ms var(--spring),border-color 360ms var(--spring),transform 420ms var(--spring)}
+.check{border-radius:50%;border:1.5px solid #3d423c;transition:background-color 150ms ease,border-color 150ms ease,box-shadow 150ms ease,transform 160ms var(--out)}
 .check.on{box-shadow:0 0 14px rgba(166,217,176,.4)}
 .capture{border-radius:18px;background:rgba(255,255,255,.025);border-color:var(--hair);box-shadow:inset 0 1px 2px rgba(0,0,0,.4)}
 .add-another{border-top-color:var(--hair)}
 
 /* island buttons with nested knob */
-.knob{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;flex:none;background:rgba(12,20,14,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.35);transition:transform 520ms var(--spring)}
+.knob{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;flex:none;background:rgba(12,20,14,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.35);transition:transform 300ms var(--spring)}
 .knob svg{width:15px;height:15px}
 .newbtn,.startbtn{border-radius:999px;border:none;background:linear-gradient(180deg,#b8e6c1,#9ad1a6);color:var(--green-ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 10px 30px -10px rgba(140,220,160,.45)}
 .newbtn{padding:7px 7px 7px 20px;gap:12px;font-weight:600}
@@ -632,7 +621,7 @@ button:hover{border-color:var(--hair-2)}
 .presets button.on{background:rgba(166,217,176,.12);color:var(--green);border-color:rgba(166,217,176,.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
 .presets input{background:rgba(255,255,255,.03)}
 .bar{height:3px;background:rgba(255,255,255,.05)}
-.bar div{background:linear-gradient(90deg,rgba(166,217,176,.4),var(--green));box-shadow:0 0 12px rgba(166,217,176,.6);transition:width 600ms var(--out)}
+.bar div{background:linear-gradient(90deg,rgba(166,217,176,.4),var(--green));box-shadow:0 0 12px rgba(166,217,176,.6);width:100%;transform-origin:left center;transition:transform 250ms linear}
 
 /* charts */
 .bars{border-bottom-color:var(--hair)}
@@ -651,26 +640,20 @@ button:hover{border-color:var(--hair-2)}
 
 /* sidebar */
 .side{background:rgba(8,9,8,.7);border-right-color:var(--hair)}
-.nav button{transition:background-color 360ms var(--spring),color 360ms var(--spring)}
+.nav button{transition:background-color 150ms ease,color 150ms ease}
 .nav button.on{background:rgba(255,255,255,.05);box-shadow:var(--hi)}
 .brand .logo{background:linear-gradient(180deg,#b8e6c1,#8fcb9c);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 20px rgba(166,217,176,.25)}
 .side-card{background:linear-gradient(160deg,rgba(166,217,176,.09),rgba(255,255,255,.015));border-color:var(--hair);box-shadow:var(--hi)}
 .avatar{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.02));border-color:var(--hair-2);box-shadow:var(--hi);font-weight:500}
 .toast{border-radius:999px;background:rgba(14,15,14,.8);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-color:var(--hair-2)}
 
-/* staggered entry: transform + opacity only */
-@keyframes rise{from{opacity:0;transform:translate3d(0,28px,0)}to{opacity:1;transform:none}}
-.content>*,.kpis>*,.cols>*>*,.week>*,.two>*>*,.ovgrid>*,.kpis-sm>*{animation:rise 900ms var(--spring) backwards}
-.content>:nth-child(2){animation-delay:60ms}
-.content>:nth-child(3){animation-delay:120ms}
-.content>:nth-child(4){animation-delay:180ms}
-.content>:nth-child(5){animation-delay:240ms}
-.kpis>:nth-child(2),.kpis-sm>:nth-child(2){animation-delay:120ms}
-.kpis>:nth-child(3),.kpis-sm>:nth-child(3){animation-delay:180ms}
-.kpis>:nth-child(4),.kpis-sm>:nth-child(4){animation-delay:240ms}
-.kpis-sm>:nth-child(5){animation-delay:300ms}
-.cols>*>:nth-child(2),.two>*>:nth-child(2),.ovgrid>:nth-child(2){animation-delay:160ms}
-.cols>*>:nth-child(3),.two>*>:nth-child(3),.ovgrid>:nth-child(3){animation-delay:240ms}
+/* first-load entry only (html[data-entered] is set ~700ms after sign-in); transform + opacity only */
+@keyframes rise{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:none}}
+html:not([data-entered]) .content>*{animation:rise 400ms var(--out) backwards}
+html:not([data-entered]) .content>:nth-child(2){animation-delay:40ms}
+html:not([data-entered]) .content>:nth-child(3){animation-delay:80ms}
+html:not([data-entered]) .content>:nth-child(4){animation-delay:120ms}
+html:not([data-entered]) .content>:nth-child(n+5){animation-delay:160ms}
 
 /* mobile: rings need breathing room */
 @media (max-width:900px){
@@ -693,8 +676,9 @@ button:hover{border-color:var(--hair-2)}
   .week-stats{gap:10px}
 }
 
+@keyframes fade-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){
-  .content>*,.kpis>*,.cols>*>*,.week>*,.two>*>*,.ovgrid>*,.kpis-sm>*{animation:none}
+  html:not([data-entered]) .content>*{animation:fade-in 200ms ease backwards}
 }
 @media (prefers-reduced-transparency:reduce){
   .bottomnav,.toast{background:#0e0f0e;backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -707,3 +691,35 @@ button:hover{border-color:var(--hair-2)}
 .presets button,.presets input{width:100%;padding-left:4px;padding-right:4px}
 button.primary:not(.newbtn){border-radius:999px;background:linear-gradient(180deg,#b8e6c1,#9ad1a6);border:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.5);padding-left:18px;padding-right:18px}
 @media (min-width:901px){.bottomnav{display:none}}
+
+/* ---------- motion moments ---------- */
+
+/* toast: slides down from the top edge it lives on */
+.toast{transition:opacity 200ms var(--out),transform 200ms var(--out)}
+@starting-style{.toast{opacity:0;transform:translate(-50%,-8px)}}
+
+/* category list opened from a KPI tile: bridge the layout jump */
+.reveal{transition:opacity 220ms var(--out),transform 220ms var(--out)}
+@starting-style{.reveal{opacity:0;transform:translateY(8px)}}
+
+/* checkbox tick grows in (tens/day, so fast and no bounce) */
+.check svg{transform:scale(.6);transition:opacity 140ms var(--out),transform 140ms var(--out)}
+.check.on svg{transform:scale(1)}
+
+/* delete confirm: the 3s window drains visibly (linear = elapsed time) */
+.del.armed{position:relative}
+.del.armed::after{content:"";position:absolute;left:6px;right:6px;bottom:2px;height:2px;border-radius:2px;background:var(--red);transform-origin:left center;animation:drain 3000ms linear forwards}
+@keyframes drain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+
+/* focus session finished: one beat, no confetti */
+.clock.done{animation:done-pulse 420ms var(--spring)}
+@keyframes done-pulse{0%{transform:scale(1)}40%{transform:scale(1.04)}100%{transform:scale(1)}}
+
+@media (prefers-reduced-motion:reduce){
+  /* drop movement, keep feedback */
+  button:active,.tile:active{transform:none;opacity:.75}
+  @starting-style{.toast{transform:translate(-50%,0)}.reveal{transform:none}}
+  .check svg{transform:none}
+  .clock.done{animation:none}
+  .del.armed::after{animation:none;opacity:.6}
+}
