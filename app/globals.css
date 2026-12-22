@@ -35,7 +35,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .side-card b{display:block;font-size:14px}
 .side-card span{color:var(--muted);font-size:12px}
 
-.content{padding:22px 36px 120px;min-width:0;display:grid;gap:22px;align-content:start}
+.content{padding:22px 36px 120px;min-width:0;width:100%;max-width:1180px;justify-self:center;display:grid;gap:22px;align-content:start}
 @media (max-width:900px){.content{padding:18px 16px 120px}}
 .topbar{display:flex;justify-content:flex-end;align-items:center;gap:10px}
 .iconbtn{width:42px;height:42px;padding:0;display:grid;place-items:center;border-radius:14px;position:relative;color:var(--ink)}
